@@ -1,10 +1,13 @@
 const { Pool } = require('pg');
 require('dotenv').config();
 
+// Determine whether SSL is needed (required for Render, Neon, Supabase, etc.)
+const isLocal = process.env.DATABASE_URL && (process.env.DATABASE_URL.includes('localhost') || process.env.DATABASE_URL.includes('127.0.0.1'));
+
 // Create PostgreSQL connection pool
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+  ssl: isLocal ? false : { rejectUnauthorized: false }
 });
 
 // Initialize database schema and default table if not exists
