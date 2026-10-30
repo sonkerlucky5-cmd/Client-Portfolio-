@@ -23,11 +23,22 @@ const AdminPanel = () => {
     { id: 'aiDesignItems', label: 'AI Designs' },
   ];
 
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(!!sessionStorage.getItem('adminToken'));
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
   const API_BASE = import.meta.env.VITE_API_URL || '';
+
+  const getAuthHeaders = () => ({
+    'Content-Type': 'application/json',
+    Authorization: 'Bearer ' + sessionStorage.getItem('adminToken')
+  });
+
+  const handleAuthError = () => {
+    sessionStorage.removeItem('adminToken');
+    setIsAuthenticated(false);
+    alert('Session expired ya unauthorized. Kripya dobara login karein.');
+  };
 
   useEffect(() => {
     fetch(`${API_BASE}/api/get-posts`)
@@ -46,7 +57,6 @@ const AdminPanel = () => {
 
   const handleLogin = (e) => {
     e.preventDefault();
-    // Verify password through Backend API (read from backend .env)
     fetch(`${API_BASE}/api/admin/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -54,26 +64,17 @@ const AdminPanel = () => {
     })
       .then(res => res.json())
       .then(result => {
-        if (result.success) {
+        if (result.success && result.token) {
+          sessionStorage.setItem('adminToken', result.token);
           setIsAuthenticated(true);
         } else {
-          // Fallback check
-          if (passwordInput === 'Indian902613') {
-            setIsAuthenticated(true);
-          } else {
-            alert('Galat Password! (Wrong Password)');
-            setPasswordInput('');
-          }
-        }
-      })
-      .catch(() => {
-        // Fallback for offline/local mode
-        if (passwordInput === 'Indian902613') {
-          setIsAuthenticated(true);
-        } else {
-          alert('Galat Password! (Wrong Password)');
+          alert(result.error || 'Galat Password! (Wrong Password)');
           setPasswordInput('');
         }
+      })
+      .catch((err) => {
+        console.error('Login connection error:', err);
+        alert('Server se connect nahi hua. Please check your backend connection.');
       });
   };
 
@@ -82,7 +83,7 @@ const AdminPanel = () => {
     if (!data) return;
     
     if (image.startsWith('blob:')) {
-      alert("Bhai, 'blob:' wale link Whatsapp web ke temporary memory links hote hain jo dusri jagah kaam nahi karte. Kripya photo download karke public/images wale folder me daalein, aur uska rasta yaha likhein (e.g., /images/photo.png) YA koi direct online http link daalein.");
+      alert("Bhai, 'blob:' wale link Whatsapp web ke temporary memory links hote hain jo dusri jagah kaam nahi karte. Kripya direct image file upload karein ya koi valid image link daalein.");
       return;
     }
 
@@ -109,12 +110,19 @@ const AdminPanel = () => {
     setSaving(true);
     fetch(`${API_BASE}/api/save-posts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify(updatedData)
     })
-    .then(res => res.json())
+    .then(async (res) => {
+      if (res.status === 401) {
+        handleAuthError();
+        return null;
+      }
+      return res.json();
+    })
     .then(res => {
       setSaving(false);
+      if (!res) return;
       if (res.success) {
         setData(updatedData);
         setTitle('');
@@ -123,13 +131,13 @@ const AdminPanel = () => {
         setEditOriginalCategory(null);
         alert(editIndex !== null ? 'Post updated successfully!' : 'Post added successfully!');
       } else {
-        alert('Failed to save post.');
+        alert('Failed to save post: ' + (res.error || 'Unknown error'));
       }
     })
     .catch(err => {
       setSaving(false);
       console.error(err);
-      alert('Error updating JSON.');
+      alert('Error updating posts.');
     });
   };
 
@@ -141,23 +149,30 @@ const AdminPanel = () => {
     const reader = new FileReader();
     reader.onload = (uploadEvent) => {
       const base64Str = uploadEvent.target.result;
-      // Send to server to write to uploads
+      // Send to server to upload to Cloudinary
       fetch(`${API_BASE}/api/upload-image`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ name: file.name, imageBase64: base64Str })
       })
-      .then(res => res.json())
+      .then(async (res) => {
+        if (res.status === 401) {
+          handleAuthError();
+          return null;
+        }
+        return res.json();
+      })
       .then(data => {
+        if (!data) return;
         if (data.success) {
           setImage(data.url);
         } else {
-          alert("Upload failed: " + data.error);
+          alert("Upload failed: " + (data.error || 'Upload error'));
         }
       })
       .catch(err => {
         console.error(err);
-        alert("Upload failed! Could not reach local server.");
+        alert("Upload failed! Could not reach server.");
       });
     };
     reader.readAsDataURL(file);
@@ -189,17 +204,27 @@ const AdminPanel = () => {
     const updatedData = { ...data, [catId]: updatedCategoryData };
     setSaving(true);
     
-    fetch('/api/save-posts', {
+    fetch(`${API_BASE}/api/save-posts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify(updatedData)
     })
-    .then(res => res.json())
+    .then(async (res) => {
+      if (res.status === 401) {
+        handleAuthError();
+        return null;
+      }
+      return res.json();
+    })
     .then(res => {
       setSaving(false);
-      if (res.success) {
+      if (res && res.success) {
         setData(updatedData);
       }
+    })
+    .catch(err => {
+      setSaving(false);
+      console.error(err);
     });
   };
 
@@ -230,7 +255,7 @@ const AdminPanel = () => {
                 placeholder="Enter your password" 
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
-                required
+                required 
                 autoFocus
                 style={{ flex: 1 }}
               />
@@ -260,7 +285,7 @@ const AdminPanel = () => {
           </div>
 
           <button type="submit" className="login-submit-btn">
-            Access Portfolio Website
+            Access Portfolio Dashboard
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft: '8px' }}>
               <line x1="5" y1="12" x2="19" y2="12"></line>
               <polyline points="12 5 19 12 12 19"></polyline>
@@ -275,7 +300,19 @@ const AdminPanel = () => {
     <div className="admin-panel-container">
       <div className="admin-header">
         <h1>Admin Control Panel</h1>
-        <button onClick={() => window.location.hash = ''} className="btn-exit">Exit Admin</button>
+        <div style={{ display: 'flex', gap: '10px' }}>
+          <button 
+            onClick={() => {
+              sessionStorage.removeItem('adminToken');
+              setIsAuthenticated(false);
+            }} 
+            className="btn-exit"
+            style={{ background: '#e74c3c' }}
+          >
+            Logout
+          </button>
+          <button onClick={() => window.location.hash = ''} className="btn-exit">Exit Admin</button>
+        </div>
       </div>
       
       <div className="admin-content">

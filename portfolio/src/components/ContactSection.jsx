@@ -12,7 +12,7 @@ const ContactSection = () => {
 
   useEffect(() => {
     // Fetch dynamically from backend .env
-    const apiUrl = '/api/config/contact';
+    const apiUrl = `${import.meta.env.VITE_API_URL || ''}/api/config/contact`;
     fetch(apiUrl)
       .then(res => res.json())
       .then(data => {
