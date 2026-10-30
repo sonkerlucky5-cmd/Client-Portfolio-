@@ -1,0 +1,187 @@
+.ai-designs-gallery {
+  width: 100vw;
+  min-height: 100vh;
+  background-color: #f3f3f3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4rem 0;
+  position: relative;
+  left: 50%;
+  right: 50%;
+  margin-left: -50vw;
+  margin-right: -50vw;
+  overflow: hidden;
+}
+
+.ai-gallery-container {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  column-gap: 90px;
+  width: 100%;
+}
+
+.ai-large-card {
+  cursor: pointer;
+  background: transparent;
+  transition: transform 250ms ease;
+  display: flex;
+  box-shadow: 0 10px 16px rgba(0, 0, 0, 0.25);
+}
+
+.ai-large-card.ai-left {
+  width: 433px;
+  height: 652px;
+  flex: 0 0 433px;
+}
+
+.ai-large-card.ai-right {
+  width: 522px;
+  height: 650px;
+  flex: 0 0 522px;
+}
+
+.ai-center-column {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+
+.ai-small-card {
+  cursor: pointer;
+  width: 207px;
+  height: 207px;
+  flex: 0 0 207px;
+  background: transparent;
+  transition: transform 250ms ease;
+  display: flex;
+  box-shadow: 0 10px 16px rgba(0, 0, 0, 0.25);
+}
+
+.ai-gallery-image {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.ai-large-card:hover,
+.ai-small-card:hover {
+  transform: scale(1.02);
+}
+
+/* Lightbox styles */
+.ai-lightbox-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.95);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 99999;
+  animation: ai-lightbox-fadein 0.15s ease;
+}
+
+@keyframes ai-lightbox-fadein {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.ai-lightbox-close {
+  position: absolute;
+  top: 2rem;
+  right: 2.5rem;
+  background: none;
+  border: none;
+  color: #fff;
+  font-size: 3rem;
+  cursor: pointer;
+  z-index: 100000;
+  padding: 0;
+  line-height: 1;
+}
+
+.ai-lightbox-content {
+  position: relative;
+  max-width: 92vw;
+  max-height: 92vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.ai-lightbox-image {
+  max-width: 92vw;
+  max-height: 92vh;
+  object-fit: contain;
+  display: block;
+}
+
+/* Responsive adjustments */
+@media (max-width: 1400px) {
+  .ai-gallery-container {
+    column-gap: 50px;
+  }
+}
+
+@media (max-width: 1200px) {
+  .ai-gallery-container {
+    column-gap: 30px;
+  }
+
+  .ai-large-card.ai-left {
+    width: 32vw;
+    height: calc(32vw * 1.505);
+    flex: 0 0 32vw;
+  }
+
+  .ai-large-card.ai-right {
+    width: 38vw;
+    height: calc(38vw * 1.245);
+    flex: 0 0 38vw;
+  }
+
+  .ai-small-card {
+    width: 16vw;
+    height: 16vw;
+    flex: 0 0 16vw;
+  }
+
+  .ai-center-column {
+    gap: 1.5vw;
+  }
+}
+
+@media (max-width: 768px) {
+  .ai-gallery-container {
+    flex-direction: column;
+    gap: 4rem;
+  }
+
+  .ai-large-card.ai-left,
+  .ai-large-card.ai-right {
+    width: min(90vw, 575px);
+    height: auto;
+    aspect-ratio: 433 / 652;
+    flex: unset;
+  }
+
+  .ai-large-card.ai-right {
+    aspect-ratio: 522 / 650;
+  }
+
+  .ai-small-card {
+    width: min(60vw, 300px);
+    height: min(60vw, 300px);
+    flex: unset;
+  }
+
+  .ai-center-column {
+    gap: 4rem;
+    align-items: center;
+  }
+}

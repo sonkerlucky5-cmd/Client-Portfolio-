@@ -1,0 +1,201 @@
+.poster-showcase-section {
+  width: 100vw;
+  min-height: 100vh;
+  background-color: #050505; 
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  left: 50%;
+  right: 50%;
+  margin-left: -50vw;
+  margin-right: -50vw;
+  overflow: hidden;
+  padding: 4rem 0;
+  box-sizing: border-box;
+}
+
+.ps-bg-glow {
+  position: absolute;
+  top: -10%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 70vw;
+  height: 70vh;
+  background: radial-gradient(circle, rgba(20, 25, 35, 0.3) 0%, rgba(5, 5, 5, 0) 70%);
+  z-index: 1;
+}
+
+.ps-floor {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100vw;
+  height: 15vh;
+  background: linear-gradient(to bottom, transparent 0%, #000000 100%);
+  z-index: 1;
+}
+
+.poster-group {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4vw;
+  width: 100%;
+  max-width: 1600px;
+}
+
+.poster-stand-wrapper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.side-wrapper {
+  width: 260px;
+}
+
+.center-wrapper {
+  width: 440px;
+  z-index: 3;
+}
+
+/* The actual outdoor display box */
+.poster-display {
+  cursor: pointer;
+  background: #080808;
+  padding: 18px 18px 24px 18px; /* Thicker bottom base */
+  border-radius: 2px;
+  border: 1px solid #111;
+  border-top: 1px solid #333; /* Strong rim light */
+  border-left: 1px solid #1a1a1a;
+  box-shadow: 
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    inset 0 2px 5px rgba(255, 255, 255, 0.02),
+    0 30px 60px rgba(0, 0, 0, 1),
+    0 10px 20px rgba(0, 0, 0, 0.8);
+  transition: transform 300ms ease, box-shadow 300ms ease, filter 300ms ease;
+  position: relative;
+  z-index: 2;
+  width: 100%;
+}
+
+/* Add a metallic bevel effect using pseudo element */
+.poster-display::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  border-radius: 2px;
+  background: linear-gradient(135deg, rgba(255,255,255,0.06) 0%, transparent 40%, rgba(255,255,255,0.01) 100%);
+  pointer-events: none;
+}
+
+.poster-center {
+  padding: 24px 24px 32px 24px;
+  border-top: 1px solid #444;
+  box-shadow: 
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 40px 80px rgba(0, 0, 0, 1),
+    0 15px 30px rgba(0, 0, 0, 0.9);
+}
+
+.poster-side {
+  filter: brightness(0.75); /* Match reference, sides are quite dark */
+}
+
+/* Hover */
+.poster-stand-wrapper:hover .poster-display {
+  transform: scale(1.015);
+  filter: brightness(1.1);
+}
+
+/* Inner frame holding the poster */
+.poster-frame {
+  width: 100%;
+  background: #000;
+  position: relative;
+  box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.9); /* Depth shadow inside the frame */
+  border: 1px solid #000;
+}
+
+/* Simulate the glass/plastic cover reflection */
+.poster-frame::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(105deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0) 30%);
+  pointer-events: none;
+}
+
+.poster-image {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
+/* Standing Legs */
+.poster-legs {
+  display: flex;
+  justify-content: space-between;
+  width: 75%;
+  height: 80px;
+  margin-top: -4px;
+  position: relative;
+  z-index: 1;
+}
+
+.center-legs {
+  height: 120px;
+  width: 70%;
+}
+
+.ps-leg {
+  width: 16px;
+  height: 100%;
+  background: linear-gradient(to right, #000 0%, #151515 40%, #222 50%, #0a0a0a 100%);
+  border-left: 1px solid rgba(255, 255, 255, 0.05);
+  border-right: 1px solid rgba(0, 0, 0, 0.8);
+}
+
+.center-legs .ps-leg {
+  width: 22px;
+}
+
+/* Realistic floor shadow */
+.ps-ground-shadow {
+  width: 100%;
+  height: 12px;
+  background: rgba(0, 0, 0, 1);
+  border-radius: 50%;
+  filter: blur(8px);
+  margin-top: -6px;
+  z-index: 0;
+}
+
+.center-shadow {
+  height: 18px;
+  filter: blur(12px);
+  margin-top: -8px;
+}
+
+@media (max-width: 1200px) {
+  .poster-group { gap: 2vw; }
+  .side-wrapper { width: 220px; }
+  .center-wrapper { width: 360px; }
+  .center-legs { height: 90px; }
+  .poster-legs { height: 60px; }
+}
+
+@media (max-width: 768px) {
+  .poster-group { flex-direction: column; align-items: center; gap: 5rem; }
+  .poster-stand-wrapper { width: 85vw; max-width: 400px; }
+  .poster-side { filter: brightness(1); }
+  .center-wrapper { order: 1; width: 90vw; }
+  .side-wrapper:nth-child(1) { order: 2; }
+  .side-wrapper:nth-child(3) { order: 3; }
+  .poster-showcase-section { padding: 6rem 1rem; height: auto; }
+}

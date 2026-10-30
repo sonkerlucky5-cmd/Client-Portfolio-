@@ -1,7 +1,18 @@
-# Root gitignore
-.gemini/
+# Dependencies
+node_modules/
+*/node_modules/
+
+# Production builds
+dist/
+*/dist/
+
+# Environment and secrets
 .env
+*.env
+*/.env
+
+# System and logs
 *.log
 Thumbs.db
 .DS_Store
-
+.gemini/
