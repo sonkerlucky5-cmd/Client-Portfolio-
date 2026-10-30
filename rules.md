@@ -10,3 +10,4 @@
 - `portfolio/`: Vite + React Portfolio frontend
 - Root `netlify.toml`: Configures Netlify deployment automatically from `portfolio/`
 - Secrets policy: `.env` files must NEVER be committed to Git.
+
