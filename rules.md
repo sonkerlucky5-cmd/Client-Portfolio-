@@ -39,3 +39,4 @@ After completing each requested coding task, perform the Git workflow above when
 Do not claim that a push succeeded unless the Git command confirms success.
 
 If authentication or user approval is required, ask me to complete that step.
+
