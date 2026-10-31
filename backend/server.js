@@ -51,6 +51,26 @@ app.get('/', (req, res) => {
   res.send('Portfolio Backend API (Node.js + Express + PostgreSQL) is running! 🚀');
 });
 
+// Diagnostic Health & Config check (Safe: hides passwords)
+app.get('/api/health', (req, res) => {
+  const dbUrl = process.env.DATABASE_URL;
+  let sanitizedDb = 'NOT_CONFIGURED';
+  if (dbUrl) {
+    try {
+      const u = new URL(dbUrl);
+      sanitizedDb = `${u.protocol}//${u.username}:****@${u.host}${u.pathname}`;
+    } catch {
+      sanitizedDb = 'INVALID_URL_FORMAT';
+    }
+  }
+  res.json({
+    status: 'ok',
+    database_configured: !!dbUrl,
+    database_host: sanitizedDb,
+    frontend_url: process.env.FRONTEND_URL || 'http://localhost:5173'
+  });
+});
+
 /**
  * GET /api/get-posts
  * Returns all portfolio items categorized into JSON format matching the React frontend
@@ -85,7 +105,7 @@ app.get('/api/get-posts', async (req, res) => {
     res.json(categories);
   } catch (err) {
     console.error('Error fetching posts:', err.message);
-    res.status(500).json({ error: 'Failed to fetch posts from database' });
+    res.status(500).json({ error: 'Failed to fetch posts from database', details: err.message });
   }
 });
 
