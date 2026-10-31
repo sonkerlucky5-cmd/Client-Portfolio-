@@ -36,7 +36,8 @@ function App() {
     window.addEventListener('hashchange', handleHash);
 
     // Fetch initial data
-    const apiUrl = import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api/get-posts` : '/api/get-posts';
+    const API_BASE = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? '' : 'https://client-portfolio-o7fz.onrender.com');
+    const apiUrl = `${API_BASE}/api/get-posts`;
     fetch(apiUrl)
       .then(res => res.json())
       .then(data => {
