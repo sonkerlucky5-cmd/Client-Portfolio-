@@ -6,7 +6,7 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 require('dotenv').config();
 
-const { query, initDb, pool } = require('./db');
+const { query, initDb, pool, dbType, getPostsFromDb, savePostsToDb } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -50,14 +50,26 @@ const requireAuth = (req, res, next) => {
 
 // Health check
 app.get('/', (req, res) => {
-  res.send('Portfolio Backend API (Node.js + Express + PostgreSQL) is running! 🚀');
+  res.send('Portfolio Backend API (Node.js + Express + MongoDB Atlas / PostgreSQL) is running! 🚀');
 });
 
 // Diagnostic Health & Config check (Safe: hides passwords)
 app.get('/api/health', (req, res) => {
+  const mongoUri = process.env.MONGODB_URI;
   const dbUrl = process.env.DATABASE_URL;
   let sanitizedDb = 'NOT_CONFIGURED';
-  if (dbUrl) {
+  let activeEngine = 'none';
+
+  if (mongoUri) {
+    activeEngine = 'mongodb';
+    try {
+      const u = new URL(mongoUri.replace('mongodb+srv://', 'http://'));
+      sanitizedDb = `mongodb+srv://${u.username}:****@${u.host}${u.pathname}`;
+    } catch {
+      sanitizedDb = 'mongodb+srv://****@cluster.mongodb.net';
+    }
+  } else if (dbUrl) {
+    activeEngine = 'postgresql';
     try {
       const u = new URL(dbUrl);
       sanitizedDb = `${u.protocol}//${u.username}:****@${u.host}${u.pathname}`;
@@ -65,9 +77,11 @@ app.get('/api/health', (req, res) => {
       sanitizedDb = 'INVALID_URL_FORMAT';
     }
   }
+
   res.json({
     status: 'ok',
-    database_configured: !!dbUrl,
+    database_engine: activeEngine,
+    database_configured: !!(mongoUri || dbUrl),
     database_host: sanitizedDb,
     frontend_url: process.env.FRONTEND_URL || 'http://localhost:5173'
   });
@@ -79,31 +93,7 @@ app.get('/api/health', (req, res) => {
  */
 app.get('/api/get-posts', async (req, res) => {
   try {
-    const result = await query(
-      'SELECT id, category, title, image, author FROM portfolio_items ORDER BY id ASC'
-    );
-
-    const categories = {
-      socialMediaItems: [],
-      thumbnailItems: [],
-      posterItems: [],
-      printMediaItems: [],
-      aiDesignItems: []
-    };
-
-    result.rows.forEach(item => {
-      const cat = item.category;
-      if (!categories[cat]) {
-        categories[cat] = [];
-      }
-      categories[cat].push({
-        id: item.id,
-        title: item.title,
-        image: item.image,
-        author: item.author || 'Aryan Sonkar'
-      });
-    });
-
+    const categories = await getPostsFromDb();
     res.json(categories);
   } catch (err) {
     console.error('Error fetching posts:', err.message);
@@ -113,7 +103,7 @@ app.get('/api/get-posts', async (req, res) => {
 
 /**
  * POST /api/save-posts
- * Syncs full updated categorized data back to PostgreSQL using a dedicated client transaction
+ * Syncs full updated categorized data back to MongoDB Atlas (or PostgreSQL)
  */
 app.post('/api/save-posts', requireAuth, async (req, res) => {
   const data = req.body;
@@ -121,39 +111,12 @@ app.post('/api/save-posts', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'Invalid data format' });
   }
 
-  let client;
   try {
-    client = await pool.connect();
-    await client.query('BEGIN');
-    await client.query('TRUNCATE TABLE portfolio_items RESTART IDENTITY');
-
-    for (const [category, items] of Object.entries(data)) {
-      if (Array.isArray(items)) {
-        for (const item of items) {
-          await client.query(
-            'INSERT INTO portfolio_items (category, title, image, author) VALUES ($1, $2, $3, $4)',
-            [category, item.title, item.image, item.author || 'Aryan Sonkar']
-          );
-        }
-      }
-    }
-
-    await client.query('COMMIT');
+    await savePostsToDb(data);
     res.json({ success: true, message: 'Posts saved successfully!' });
   } catch (err) {
-    if (client) {
-      try {
-        await client.query('ROLLBACK');
-      } catch (rbErr) {
-        console.error('Rollback error:', rbErr.message);
-      }
-    }
     console.error('Error saving posts:', err.message);
-    res.status(500).json({ error: 'Failed to save posts to database' });
-  } finally {
-    if (client) {
-      client.release();
-    }
+    res.status(500).json({ error: 'Failed to save posts to database', details: err.message });
   }
 });
 
@@ -224,9 +187,9 @@ app.get('/api/config/contact', (req, res) => {
 // Start Server and verify DB
 app.listen(PORT, async () => {
   console.log(`🚀 Server running on port ${PORT}`);
-  if (process.env.DATABASE_URL) {
+  if (process.env.MONGODB_URI || process.env.DATABASE_URL) {
     await initDb();
   } else {
-    console.warn('⚠️ DATABASE_URL not found in .env. Please configure your PostgreSQL connection.');
+    console.warn('⚠️ No database configured (neither MONGODB_URI nor DATABASE_URL). Please configure .env');
   }
 });
