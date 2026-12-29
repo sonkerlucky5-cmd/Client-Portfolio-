@@ -24,10 +24,12 @@ const AdminPanel = () => {
   ];
 
   const [isAuthenticated, setIsAuthenticated] = useState(!!sessionStorage.getItem('adminToken'));
+  const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  const API_BASE = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? '' : 'https://client-portfolio-o7fz.onrender.com');
+  const RAW_API_BASE = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? '' : 'https://client-portfolio-o7fz.onrender.com');
+  const API_BASE = RAW_API_BASE.trim().replace(/\/+$/, '');
 
   const getAuthHeaders = () => ({
     'Content-Type': 'application/json',
@@ -55,27 +57,46 @@ const AdminPanel = () => {
       });
   }, [API_BASE]);
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    fetch(`${API_BASE}/api/admin/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: passwordInput })
-    })
-      .then(res => res.json())
-      .then(result => {
-        if (result.success && result.token) {
-          sessionStorage.setItem('adminToken', result.token);
-          setIsAuthenticated(true);
-        } else {
-          alert(result.error || 'Galat Password! (Wrong Password)');
-          setPasswordInput('');
-        }
-      })
-      .catch((err) => {
-        console.error('Login connection error:', err);
-        alert('Server se connect nahi hua. Please check your backend connection.');
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: emailInput.trim(), password: passwordInput })
       });
+
+      const rawText = await res.text();
+      let result = null;
+      if (rawText) {
+        try {
+          result = JSON.parse(rawText);
+        } catch {
+          result = null;
+        }
+      }
+
+      if (res.ok && result?.success && result?.token) {
+        sessionStorage.setItem('adminToken', result.token);
+        setEmailInput('');
+        setPasswordInput('');
+        setIsAuthenticated(true);
+        return;
+      }
+
+      const fallbackMessage = rawText && rawText.trim().length < 200
+        ? rawText.trim()
+        : (res.statusText || 'Unknown error');
+      const serverMessage = result?.error || result?.message || fallbackMessage;
+      alert(`Login failed (HTTP ${res.status}): ${serverMessage}`);
+      if (res.status === 401) {
+        setPasswordInput('');
+      }
+    } catch (err) {
+      console.error('Login connection error:', err);
+      const target = API_BASE || window.location.origin;
+      alert(`Server/CORS error: Backend (${target}) tak request nahi pahunchi.\nDetails: ${err.message}`);
+    }
   };
 
   const handleAddPost = (e) => {
@@ -244,19 +265,41 @@ const AdminPanel = () => {
 
         <form onSubmit={handleLogin} className="login-form">
           <div className="login-input-group">
-            <label>Password</label>
+            <label htmlFor="admin-email">Email</label>
+            <div className="login-input-wrapper">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8a9bb2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                <polyline points="22,6 12,13 2,6"></polyline>
+              </svg>
+              <input
+                id="admin-email"
+                type="email"
+                placeholder="Enter your email"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                autoComplete="email"
+                required
+                autoFocus
+                style={{ paddingRight: '1rem' }}
+              />
+            </div>
+          </div>
+
+          <div className="login-input-group">
+            <label htmlFor="admin-password">Password</label>
             <div className="login-input-wrapper" style={{ display: 'flex', alignItems: 'center' }}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8a9bb2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                 <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
               </svg>
               <input 
+                id="admin-password"
                 type={showPassword ? "text" : "password"} 
                 placeholder="Enter your password" 
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
+                autoComplete="current-password"
                 required 
-                autoFocus
                 style={{ flex: 1 }}
               />
               <button 

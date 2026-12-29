@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const cloudinary = require('cloudinary').v2;
 const path = require('path');
@@ -14,10 +15,44 @@ const PORT = process.env.PORT || 5000;
 // Trust proxy for secure headers behind Render/reverse proxy
 app.set('trust proxy', 1);
 
-// Configure CORS
+// Configure CORS (supports comma-separated origins, ignores trailing slashes, allows same-site Netlify previews)
+const normalizeOrigin = (url) => String(url || '').trim().replace(/\/+$/, '');
+const configuredOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173')
+  .split(',')
+  .map(normalizeOrigin)
+  .filter(Boolean);
+
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const netlifyPreviewPatterns = configuredOrigins
+  .map((origin) => {
+    try {
+      const { protocol, hostname } = new URL(origin);
+      if (hostname.endsWith('.netlify.app') && !hostname.includes('--')) {
+        return new RegExp(`^${escapeRegex(protocol)}//[a-z0-9-]+--${escapeRegex(hostname)}$`, 'i');
+      }
+    } catch {
+      // Ignore invalid origin entries
+    }
+    return null;
+  })
+  .filter(Boolean);
+
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true;
+  const normalized = normalizeOrigin(origin);
+  if (configuredOrigins.includes(normalized)) return true;
+  return netlifyPreviewPatterns.some((pattern) => pattern.test(normalized));
+};
+
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
-  methods: ['GET', 'POST'],
+  origin: (origin, callback) => {
+    if (isAllowedOrigin(origin)) {
+      return callback(null, true);
+    }
+    console.warn(`CORS blocked origin: ${origin}`);
+    return callback(null, false);
+  },
+  methods: ['GET', 'POST', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
@@ -69,7 +104,8 @@ app.get('/api/health', (req, res) => {
     status: 'ok',
     database_configured: !!dbUrl,
     database_host: sanitizedDb,
-    frontend_url: process.env.FRONTEND_URL || 'http://localhost:5173'
+    frontend_url: configuredOrigins.join(', '),
+    auth_configured: Boolean(process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD && process.env.JWT_SECRET)
   });
 });
 
@@ -180,30 +216,48 @@ app.post('/api/upload-image', requireAuth, async (req, res) => {
   }
 });
 
+const safeEqual = (a, b) => {
+  const hashA = crypto.createHash('sha256').update(String(a)).digest();
+  const hashB = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+};
+
 /**
  * POST /api/admin/login
- * Validates admin password securely against process.env.ADMIN_PASSWORD and issues signed JWT
+ * Validates admin email and password securely against process.env and issues signed JWT
  */
 app.post('/api/admin/login', (req, res) => {
-  const { password } = req.body;
+  const { email, password } = req.body || {};
 
-  if (!process.env.ADMIN_PASSWORD || !process.env.JWT_SECRET) {
+  const missingAuth = [];
+  if (!process.env.ADMIN_EMAIL) missingAuth.push('ADMIN_EMAIL');
+  if (!process.env.ADMIN_PASSWORD) missingAuth.push('ADMIN_PASSWORD');
+  if (!process.env.JWT_SECRET) missingAuth.push('JWT_SECRET');
+  if (missingAuth.length > 0) {
+    console.error('Missing auth env vars:', missingAuth.join(', '));
     return res.status(500).json({ error: 'Server authentication configuration missing' });
   }
 
-  if (!password) {
-    return res.status(400).json({ success: false, error: 'Password is required' });
+  if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
+    return res.status(400).json({ success: false, error: 'Email and password are required' });
   }
 
-  if (password === process.env.ADMIN_PASSWORD) {
-    const token = jwt.sign({ role: 'admin' }, process.env.JWT_SECRET, { expiresIn: '12h' });
+  const normalizedEmail = email.trim().toLowerCase();
+  const configuredEmail = process.env.ADMIN_EMAIL.trim().toLowerCase();
+
+  const emailMatch = safeEqual(normalizedEmail, configuredEmail);
+  const passwordMatch = safeEqual(password, process.env.ADMIN_PASSWORD);
+
+  if (emailMatch && passwordMatch) {
+    const token = jwt.sign({ role: 'admin', email: configuredEmail }, process.env.JWT_SECRET, { expiresIn: '12h' });
     return res.json({
       success: true,
       message: 'Authenticated successfully',
-      token
+      token,
+      email: configuredEmail
     });
   } else {
-    return res.status(401).json({ success: false, error: 'Invalid password' });
+    return res.status(401).json({ success: false, error: 'Invalid email or password' });
   }
 });
 
