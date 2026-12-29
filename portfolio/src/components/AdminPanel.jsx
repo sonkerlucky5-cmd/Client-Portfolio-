@@ -72,6 +72,9 @@ const parseResponse = async (res) => {
 
 const AdminPanel = ({ onDataSaved, onExit }) => {
   const handleExit = () => {
+    sessionStorage.removeItem('adminToken');
+    localStorage.removeItem('adminToken');
+    setAdminToken('');
     if (onExit) {
       onExit();
       return;
@@ -102,14 +105,14 @@ const AdminPanel = ({ onDataSaved, onExit }) => {
   const [editIndex, setEditIndex] = useState(null);
   const [editOriginalCategory, setEditOriginalCategory] = useState(null);
 
-  // Auth State
-  const [isAuthenticated, setIsAuthenticated] = useState(!!sessionStorage.getItem('adminToken'));
+  // Auth State (kept in memory only so login is required every time /admin is opened or reloaded)
+  const [adminToken, setAdminToken] = useState('');
+  const isAuthenticated = Boolean(adminToken);
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
-  const [showForgotHint, setShowForgotHint] = useState(false);
 
   const showNotice = useCallback((type, message) => {
     setNotice({ type, message });
@@ -121,14 +124,20 @@ const AdminPanel = ({ onDataSaved, onExit }) => {
     return () => clearTimeout(timer);
   }, [notice]);
 
+  useEffect(() => {
+    sessionStorage.removeItem('adminToken');
+    localStorage.removeItem('adminToken');
+  }, []);
+
   const getAuthHeaders = () => ({
     'Content-Type': 'application/json',
-    Authorization: 'Bearer ' + sessionStorage.getItem('adminToken')
+    Authorization: 'Bearer ' + adminToken
   });
 
   const handleAuthError = useCallback(() => {
     sessionStorage.removeItem('adminToken');
-    setIsAuthenticated(false);
+    localStorage.removeItem('adminToken');
+    setAdminToken('');
     setLoginError('Session expired ya unauthorized. Kripya dobara login karein.');
   }, []);
 
@@ -189,11 +198,12 @@ const AdminPanel = ({ onDataSaved, onExit }) => {
       const parsed = await parseResponse(res);
 
       if (parsed.ok && parsed.data?.success && parsed.data?.token) {
-        sessionStorage.setItem('adminToken', parsed.data.token);
+        sessionStorage.removeItem('adminToken');
+        localStorage.removeItem('adminToken');
+        setAdminToken(parsed.data.token);
         setEmailInput('');
         setPasswordInput('');
         setLoginError('');
-        setIsAuthenticated(true);
         showNotice('success', 'Logged in successfully.');
         return;
       }
@@ -413,7 +423,8 @@ const AdminPanel = ({ onDataSaved, onExit }) => {
 
   const handleLogout = () => {
     sessionStorage.removeItem('adminToken');
-    setIsAuthenticated(false);
+    localStorage.removeItem('adminToken');
+    setAdminToken('');
     setLoginError('');
     setNotice(null);
   };
@@ -504,22 +515,6 @@ const AdminPanel = ({ onDataSaved, onExit }) => {
                 </button>
               </div>
             </div>
-
-            <div className="login-forgot-password">
-              <button
-                type="button"
-                className="forgot-link-btn"
-                onClick={() => setShowForgotHint((prev) => !prev)}
-              >
-                Forgot password?
-              </button>
-            </div>
-
-            {showForgotHint && (
-              <p className="login-hint-text">
-                Admin email & password Render Environment Variables (ya local <code>backend/.env</code>) mein <code>ADMIN_EMAIL</code> aur <code>ADMIN_PASSWORD</code> se update karein.
-              </p>
-            )}
 
             <button type="submit" className="login-submit-btn" disabled={loggingIn}>
               {loggingIn ? 'Signing in...' : 'Access Portfolio Dashboard'}
