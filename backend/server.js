@@ -88,22 +88,11 @@ app.get('/', (req, res) => {
   res.send('Portfolio Backend API (Node.js + Express + PostgreSQL) is running! 🚀');
 });
 
-// Diagnostic Health & Config check (Safe: hides passwords)
+// Diagnostic Health & Config check (Safe: hides passwords and DB host)
 app.get('/api/health', (req, res) => {
-  const dbUrl = process.env.DATABASE_URL;
-  let sanitizedDb = 'NOT_CONFIGURED';
-  if (dbUrl) {
-    try {
-      const u = new URL(dbUrl);
-      sanitizedDb = `${u.protocol}//${u.username}:****@${u.host}${u.pathname}`;
-    } catch {
-      sanitizedDb = 'INVALID_URL_FORMAT';
-    }
-  }
   res.json({
     status: 'ok',
-    database_configured: !!dbUrl,
-    database_host: sanitizedDb,
+    database_configured: !!process.env.DATABASE_URL,
     frontend_url: configuredOrigins.join(', '),
     auth_configured: Boolean(process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD && process.env.JWT_SECRET)
   });
@@ -116,7 +105,7 @@ app.get('/api/health', (req, res) => {
 app.get('/api/get-posts', async (req, res) => {
   try {
     const result = await query(
-      'SELECT id, category, title, image, author FROM portfolio_items ORDER BY id ASC'
+      'SELECT id, category, title, image, author, sort_order FROM portfolio_items ORDER BY sort_order ASC, id ASC'
     );
 
     const categories = {
@@ -153,8 +142,30 @@ app.get('/api/get-posts', async (req, res) => {
  */
 app.post('/api/save-posts', requireAuth, async (req, res) => {
   const data = req.body;
-  if (!data || typeof data !== 'object') {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
     return res.status(400).json({ error: 'Invalid data format' });
+  }
+
+  // Validate all items BEFORE starting any database write/truncate
+  const rowsToInsert = [];
+  for (const [category, items] of Object.entries(data)) {
+    if (!Array.isArray(items)) continue;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (!item || typeof item.title !== 'string' || !item.title.trim() || typeof item.image !== 'string' || !item.image.trim()) {
+        return res.status(400).json({ error: `Invalid item in category "${category}" at index ${i}` });
+      }
+      if (item.image.trim().startsWith('blob:')) {
+        return res.status(400).json({ error: `Temporary blob URL is not allowed in "${category}"` });
+      }
+      rowsToInsert.push([
+        category,
+        item.title.trim(),
+        item.image.trim(),
+        (typeof item.author === 'string' && item.author.trim()) ? item.author.trim() : 'Aryan Sonkar',
+        i
+      ]);
+    }
   }
 
   let client;
@@ -163,15 +174,11 @@ app.post('/api/save-posts', requireAuth, async (req, res) => {
     await client.query('BEGIN');
     await client.query('TRUNCATE TABLE portfolio_items RESTART IDENTITY');
 
-    for (const [category, items] of Object.entries(data)) {
-      if (Array.isArray(items)) {
-        for (const item of items) {
-          await client.query(
-            'INSERT INTO portfolio_items (category, title, image, author) VALUES ($1, $2, $3, $4)',
-            [category, item.title, item.image, item.author || 'Aryan Sonkar']
-          );
-        }
-      }
+    for (const row of rowsToInsert) {
+      await client.query(
+        'INSERT INTO portfolio_items (category, title, image, author, sort_order) VALUES ($1, $2, $3, $4, $5)',
+        row
+      );
     }
 
     await client.query('COMMIT');
@@ -199,6 +206,9 @@ app.post('/api/save-posts', requireAuth, async (req, res) => {
  */
 app.post('/api/upload-image', requireAuth, async (req, res) => {
   try {
+    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
+      return res.status(500).json({ error: 'Cloudinary configuration missing on server' });
+    }
     const { imageBase64 } = req.body;
     if (!imageBase64 || typeof imageBase64 !== 'string' || !imageBase64.startsWith('data:image/')) {
       return res.status(400).json({ error: 'Invalid image format. Must be base64 data URI starting with data:image/' });
@@ -261,18 +271,99 @@ app.post('/api/admin/login', (req, res) => {
   }
 });
 
+const getDefaultContactConfig = () => ({
+  email: process.env.CONTACT_EMAIL || 'aryansonkar03289@gmail.com',
+  phone: process.env.CONTACT_PHONE || '+91 90269 02613',
+  whatsapp: process.env.CONTACT_WHATSAPP || '919026902613',
+  instagram: process.env.CONTACT_INSTAGRAM || 'https://www.instagram.com/arys.graphix?utm_source=qr&igsh=MW9sODh4dWRoZXFpdg%3D%3D',
+  instagramHandle: process.env.CONTACT_INSTAGRAM_HANDLE || '@arys.graphix',
+  linkedin: process.env.CONTACT_LINKEDIN || 'https://www.linkedin.com/in/aryan-sonkar-b2baa42b2?utm_source=share_via&utm_content=profile&utm_medium=member_android',
+  linkedinName: process.env.CONTACT_LINKEDIN_NAME || 'Aryan Sonkar'
+});
+
+const isSafeHttpUrl = (val) => {
+  try {
+    const u = new URL(val);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 /**
  * GET /api/config/contact
- * Provides public contact and social media credentials securely from backend .env
+ * Provides public contact details from PostgreSQL site_settings (with .env fallback)
  */
-app.get('/api/config/contact', (req, res) => {
-  res.json({
-    email: process.env.CONTACT_EMAIL || 'aryansonkar03289@gmail.com',
-    phone: process.env.CONTACT_PHONE || '+91 90269 02613',
-    whatsapp: process.env.CONTACT_WHATSAPP || '919026902613',
-    instagram: process.env.CONTACT_INSTAGRAM || 'https://www.instagram.com/arys.graphix?utm_source=qr&igsh=MW9sODh4dWRoZXFpdg%3D%3D',
-    linkedin: process.env.CONTACT_LINKEDIN || 'https://www.linkedin.com/in/aryan-sonkar-b2baa42b2?utm_source=share_via&utm_content=profile&utm_medium=member_android'
-  });
+app.get('/api/config/contact', async (req, res) => {
+  const defaults = getDefaultContactConfig();
+  if (!process.env.DATABASE_URL) {
+    return res.json(defaults);
+  }
+  try {
+    const result = await query('SELECT value FROM site_settings WHERE key = $1', ['contact']);
+    if (result.rows.length > 0 && result.rows[0].value && typeof result.rows[0].value === 'object') {
+      return res.json({ ...defaults, ...result.rows[0].value });
+    }
+    return res.json(defaults);
+  } catch (err) {
+    console.warn('Contact settings DB fallback:', err.message);
+    return res.json(defaults);
+  }
+});
+
+/**
+ * POST /api/save-contact
+ * Saves updated contact details persistently into PostgreSQL site_settings
+ */
+app.post('/api/save-contact', requireAuth, async (req, res) => {
+  const body = req.body || {};
+  const email = typeof body.email === 'string' ? body.email.trim() : '';
+  const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+  const whatsapp = typeof body.whatsapp === 'string' ? body.whatsapp.replace(/\D/g, '') : '';
+  const instagram = typeof body.instagram === 'string' ? body.instagram.trim() : '';
+  const instagramHandle = typeof body.instagramHandle === 'string' ? body.instagramHandle.trim() : '';
+  const linkedin = typeof body.linkedin === 'string' ? body.linkedin.trim() : '';
+  const linkedinName = typeof body.linkedinName === 'string' ? body.linkedinName.trim() : '';
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Valid email address is required' });
+  }
+  if (!phone) {
+    return res.status(400).json({ error: 'Phone display text is required' });
+  }
+  if (!whatsapp || whatsapp.length < 8) {
+    return res.status(400).json({ error: 'Valid WhatsApp number (with country code, digits only) is required' });
+  }
+  if (!instagram || !isSafeHttpUrl(instagram)) {
+    return res.status(400).json({ error: 'Valid Instagram URL (http/https) is required' });
+  }
+  if (!linkedin || !isSafeHttpUrl(linkedin)) {
+    return res.status(400).json({ error: 'Valid LinkedIn URL (http/https) is required' });
+  }
+
+  const contactData = {
+    email,
+    phone,
+    whatsapp,
+    instagram,
+    instagramHandle: instagramHandle || '@arys.graphix',
+    linkedin,
+    linkedinName: linkedinName || 'Aryan Sonkar'
+  };
+
+  try {
+    await query(
+      `INSERT INTO site_settings (key, value, updated_at)
+       VALUES ($1, $2::jsonb, CURRENT_TIMESTAMP)
+       ON CONFLICT (key) DO UPDATE
+       SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP`,
+      ['contact', JSON.stringify(contactData)]
+    );
+    return res.json({ success: true, message: 'Contact settings saved successfully!', contact: contactData });
+  } catch (err) {
+    console.error('Error saving contact settings:', err.message);
+    return res.status(500).json({ error: 'Failed to save contact settings to database' });
+  }
 });
 
 // Start Server and verify DB

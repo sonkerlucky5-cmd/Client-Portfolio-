@@ -136,7 +136,7 @@ function App() {
   const aiDesignItems = dbData?.aiDesignItems?.length ? dbData.aiDesignItems : defaultAiDesigns;
 
   if (isAdmin) {
-    return <AdminPanel />;
+    return <AdminPanel onDataSaved={setDbData} />;
   }
 
   return (

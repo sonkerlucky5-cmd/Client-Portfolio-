@@ -57,17 +57,29 @@ const initDb = async () => {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
   `;
+  const createSettingsTableQuery = `
+    CREATE TABLE IF NOT EXISTS site_settings (
+      key VARCHAR(100) PRIMARY KEY,
+      value JSONB NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+  `;
   try {
     await pool.query(createTableQuery);
-    console.log('✅ PostgreSQL: portfolio_items table verified/created.');
+    await pool.query('ALTER TABLE portfolio_items ADD COLUMN IF NOT EXISTS sort_order INT DEFAULT 0;');
+    await pool.query(createSettingsTableQuery);
+    console.log('✅ PostgreSQL: portfolio_items and site_settings tables verified/created.');
 
     const countRes = await pool.query('SELECT COUNT(*) FROM portfolio_items');
     if (parseInt(countRes.rows[0].count, 10) === 0) {
       console.log('🌱 Database is empty. Auto-seeding initial 24 portfolio items...');
+      const orderByCat = {};
       for (const item of defaultSeedData) {
+        const idx = orderByCat[item.category] || 0;
+        orderByCat[item.category] = idx + 1;
         await pool.query(
-          'INSERT INTO portfolio_items (category, title, image, author) VALUES ($1, $2, $3, $4)',
-          [item.category, item.title, item.image, item.author]
+          'INSERT INTO portfolio_items (category, title, image, author, sort_order) VALUES ($1, $2, $3, $4, $5)',
+          [item.category, item.title, item.image, item.author, idx]
         );
       }
       console.log('✅ Successfully auto-seeded portfolio items into database!');
