@@ -70,7 +70,15 @@ const parseResponse = async (res) => {
   return { ok: res.ok, status: res.status, data: json, errorMessage };
 };
 
-const AdminPanel = ({ onDataSaved }) => {
+const AdminPanel = ({ onDataSaved, onExit }) => {
+  const handleExit = () => {
+    if (onExit) {
+      onExit();
+      return;
+    }
+    window.history.pushState({}, '', '/');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
   const RAW_API_BASE = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? '' : 'https://client-portfolio-o7fz.onrender.com');
   const API_BASE = RAW_API_BASE.trim().replace(/\/+$/, '');
 
@@ -524,7 +532,7 @@ const AdminPanel = ({ onDataSaved }) => {
             </button>
           </form>
 
-          <button type="button" className="login-return-btn" style={{ marginTop: '1rem' }} onClick={() => { window.location.hash = ''; }}>
+          <button type="button" className="login-return-btn" style={{ marginTop: '1rem' }} onClick={handleExit}>
             ← Back to Portfolio
           </button>
         </div>
@@ -576,7 +584,7 @@ const AdminPanel = ({ onDataSaved }) => {
         </nav>
 
         <div className="admin-nav-footer">
-          <button type="button" className="admin-nav-action" onClick={() => { window.location.hash = ''; }}>
+          <button type="button" className="admin-nav-action" onClick={handleExit}>
             View Live Site
           </button>
           <button type="button" className="admin-nav-action admin-nav-logout" onClick={handleLogout}>
@@ -595,7 +603,7 @@ const AdminPanel = ({ onDataSaved }) => {
             <span className={`admin-status-pill ${dbError ? 'status-err' : 'status-ok'}`}>
               {dbError ? 'DB Disconnected' : `${totalPosts} Total Items`}
             </span>
-            <button type="button" className="admin-top-btn" onClick={() => { window.location.hash = ''; }}>
+            <button type="button" className="admin-top-btn" onClick={handleExit}>
               Exit Admin
             </button>
             <button type="button" className="admin-top-btn admin-top-logout" onClick={handleLogout}>

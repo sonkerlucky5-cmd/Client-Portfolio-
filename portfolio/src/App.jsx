@@ -17,23 +17,26 @@ import './App.css';
 
 import AdminPanel from './components/AdminPanel';
 
+const isAdminRoute = () => {
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  const hash = window.location.hash.toLowerCase();
+  return path === '/admin' || hash === '#admin' || hash === '#/admin';
+};
+
 function App() {
-  const [isAdmin, setIsAdmin] = React.useState(false);
+  const [isAdmin, setIsAdmin] = React.useState(() => isAdminRoute());
   const [dbData, setDbData] = React.useState(null);
 
   useEffect(() => {
-    // Check if we want admin view
-    const handleHash = () => {
-      const path = window.location.pathname.toLowerCase();
-      const hash = window.location.hash.toLowerCase();
-      const showAdmin = hash === '#admin' || hash === '#/admin' || path === '/admin' || path === '/admin/';
+    const syncRoute = () => {
+      const showAdmin = isAdminRoute();
       setIsAdmin(showAdmin);
       if (showAdmin) {
-        window.scrollTo({ top: 0 }); // Ensure they start at the top
+        window.scrollTo({ top: 0 });
       }
     };
-    handleHash();
-    window.addEventListener('hashchange', handleHash);
+    window.addEventListener('hashchange', syncRoute);
+    window.addEventListener('popstate', syncRoute);
 
     // Fetch initial data
     const API_BASE = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? '' : 'https://client-portfolio-o7fz.onrender.com');
@@ -45,7 +48,15 @@ function App() {
       })
       .catch(err => console.log('Using fallback static data'));
 
-    // ... (rest of intersection observer logic)
+    return () => {
+      window.removeEventListener('hashchange', syncRoute);
+      window.removeEventListener('popstate', syncRoute);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isAdmin) return;
+
     const selectors = [
       '.sm-gallery-card',
       '.brochure-card',
@@ -67,11 +78,11 @@ function App() {
     const elementsToReveal = document.querySelectorAll(selectors.join(', '));
     elementsToReveal.forEach(el => el.classList.add('smooth-reveal'));
 
-    const observer = new IntersectionObserver((entries, observer) => {
+    const observer = new IntersectionObserver((entries, obs) => {
       entries.forEach(entry => {
         if (entry.isIntersecting) {
           entry.target.classList.add('is-visible');
-          observer.unobserve(entry.target);
+          obs.unobserve(entry.target);
         }
       });
     }, { threshold: 0.15, rootMargin: '0px 0px -50px 0px' });
@@ -83,11 +94,25 @@ function App() {
       observer.observe(el);
     });
 
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('hashchange', handleHash);
-    };
-  }, []);
+    return () => observer.disconnect();
+  }, [isAdmin]);
+
+  const openAdmin = (e) => {
+    if (e) e.preventDefault();
+    if (window.location.pathname !== '/admin' || window.location.hash) {
+      window.history.pushState({}, '', '/admin');
+    }
+    setIsAdmin(true);
+    window.scrollTo({ top: 0 });
+  };
+
+  const exitAdmin = () => {
+    if (window.location.pathname !== '/' || window.location.hash) {
+      window.history.pushState({}, '', '/');
+    }
+    setIsAdmin(false);
+    window.scrollTo({ top: 0 });
+  };
 
   const defaultSocialMedia = [
     { image: '/images/social-media-post/crypto.png', title: 'Crypto Trading', author: 'Aryan Sonkar' },
@@ -136,7 +161,7 @@ function App() {
   const aiDesignItems = dbData?.aiDesignItems?.length ? dbData.aiDesignItems : defaultAiDesigns;
 
   if (isAdmin) {
-    return <AdminPanel onDataSaved={setDbData} />;
+    return <AdminPanel onDataSaved={setDbData} onExit={exitAdmin} />;
   }
 
   return (
@@ -210,7 +235,7 @@ function App() {
       <ContactSection />
 
       <footer className="footer py-8 text-center" style={{ fontFamily: "'Outfit', sans-serif", fontSize: "1.2rem", letterSpacing: "2px", fontWeight: "700", color: "#8a9bb2" }}>
-        <p><a href="#admin" style={{ color: "inherit", textDecoration: "none" }}>© 2026 Arys Graphix</a></p>
+        <p><a href="/admin" onClick={openAdmin} style={{ color: "inherit", textDecoration: "none" }}>© 2026 Arys Graphix</a></p>
       </footer>
     </div>
   );
