@@ -2,7 +2,6 @@ const express = require('express');
 const cors = require('cors');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const cloudinary = require('cloudinary').v2;
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 require('dotenv').config();
@@ -55,13 +54,6 @@ app.use(cors({
   methods: ['GET', 'POST', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
-
-// Configure Cloudinary
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET
-});
 
 // Body parser
 app.use(express.json({ limit: '50mb' }));
@@ -200,29 +192,96 @@ app.post('/api/save-posts', requireAuth, async (req, res) => {
   }
 });
 
+const ALLOWED_IMAGE_MIMES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/avif'
+]);
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB max decoded size
+
 /**
  * POST /api/upload-image
- * Handles base64 image upload to Cloudinary and returns secure_url
+ * Stores validated base64 image directly in PostgreSQL (uploaded_images) and returns /api/images/:id
  */
 app.post('/api/upload-image', requireAuth, async (req, res) => {
   try {
-    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
-      return res.status(500).json({ error: 'Cloudinary configuration missing on server' });
+    if (!process.env.DATABASE_URL) {
+      return res.status(500).json({ error: 'Database configuration missing on server' });
     }
-    const { imageBase64 } = req.body;
-    if (!imageBase64 || typeof imageBase64 !== 'string' || !imageBase64.startsWith('data:image/')) {
-      return res.status(400).json({ error: 'Invalid image format. Must be base64 data URI starting with data:image/' });
+    const { name, imageBase64 } = req.body || {};
+    if (typeof imageBase64 !== 'string') {
+      return res.status(400).json({ error: 'Invalid image format. Must be a base64 image data URI.' });
     }
 
-    const uploadResult = await cloudinary.uploader.upload(imageBase64, {
-      folder: 'portfolio',
-      resource_type: 'image'
-    });
+    const match = imageBase64.match(/^data:(image\/(?:jpeg|jpg|png|webp|gif|avif));base64,([A-Za-z0-9+/=\s]+)$/i);
+    if (!match) {
+      return res.status(400).json({ error: 'Unsupported image format. Allowed: PNG, JPG, WebP, GIF, AVIF.' });
+    }
 
-    res.json({ success: true, url: uploadResult.secure_url });
+    const rawMime = match[1].toLowerCase();
+    const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+    const buffer = Buffer.from(match[2], 'base64');
+
+    if (buffer.length === 0) {
+      return res.status(400).json({ error: 'Empty image payload.' });
+    }
+    if (buffer.length > MAX_IMAGE_BYTES) {
+      return res.status(413).json({ error: 'Image too large. Max size is 5 MB.' });
+    }
+
+    const safeName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 255) : 'image';
+    const result = await query(
+      'INSERT INTO uploaded_images (name, mime_type, data) VALUES ($1, $2, $3) RETURNING id',
+      [safeName, mimeType, buffer]
+    );
+
+    const imageId = result.rows[0].id;
+    return res.json({ success: true, id: imageId, url: `/api/images/${imageId}` });
   } catch (err) {
-    console.error('Cloudinary upload error:', err.message);
-    res.status(500).json({ error: 'Failed to upload image' });
+    console.error('Image upload DB error:', err.message);
+    return res.status(500).json({ error: 'Failed to upload image to database' });
+  }
+});
+
+/**
+ * GET /api/images/:id
+ * Serves stored portfolio images from PostgreSQL with safe headers and immutable caching
+ */
+app.get('/api/images/:id', async (req, res) => {
+  const rawId = String(req.params.id || '');
+  if (!/^\d+$/.test(rawId)) {
+    return res.status(400).json({ error: 'Invalid image ID' });
+  }
+  const imageId = Number(rawId);
+  if (!Number.isSafeInteger(imageId) || imageId <= 0) {
+    return res.status(400).json({ error: 'Invalid image ID' });
+  }
+
+  try {
+    const result = await query(
+      'SELECT mime_type, data FROM uploaded_images WHERE id = $1',
+      [imageId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Image not found' });
+    }
+
+    const row = result.rows[0];
+    const contentType = ALLOWED_IMAGE_MIMES.has(row.mime_type)
+      ? row.mime_type
+      : 'application/octet-stream';
+
+    res.set({
+      'Content-Type': contentType,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'public, max-age=31536000, immutable'
+    });
+    return res.send(row.data);
+  } catch (err) {
+    console.error('Error serving image:', err.message);
+    return res.status(500).json({ error: 'Failed to load image' });
   }
 });
 

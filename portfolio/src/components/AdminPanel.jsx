@@ -312,46 +312,102 @@ const AdminPanel = ({ onDataSaved, onExit }) => {
     }
   };
 
-  const handleFileUpload = (e) => {
+  const ALLOWED_UPLOAD_TYPES = new Set([
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'image/avif'
+  ]);
+
+  const readFileAsDataUrl = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.readAsDataURL(file);
+  });
+
+  const compressImageToDataUrl = async (file) => {
+    const originalDataUrl = await readFileAsDataUrl(file);
+    if (file.type === 'image/gif' || file.size <= 350 * 1024) {
+      return originalDataUrl;
+    }
+
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX_DIM = 1600;
+        let { width, height } = img;
+        if (width > MAX_DIM || height > MAX_DIM) {
+          const scale = Math.min(MAX_DIM / width, MAX_DIM / height);
+          width = Math.round(width * scale);
+          height = Math.round(height * scale);
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(originalDataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const webpDataUrl = canvas.toDataURL('image/webp', 0.82);
+        const compressed = webpDataUrl.startsWith('data:image/webp')
+          ? webpDataUrl
+          : canvas.toDataURL('image/jpeg', 0.82);
+
+        resolve(compressed.length < originalDataUrl.length ? compressed : originalDataUrl);
+      };
+      img.onerror = () => resolve(originalDataUrl);
+      img.src = originalDataUrl;
+    });
+  };
+
+  const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      showNotice('error', 'Sirf image files (PNG, JPG, WebP, etc.) upload karein.');
+    if (!ALLOWED_UPLOAD_TYPES.has(file.type)) {
+      showNotice('error', 'Sirf PNG, JPG, WebP, GIF, ya AVIF images upload karein.');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = async (uploadEvent) => {
-      const base64Str = uploadEvent.target.result;
-      setUploading(true);
-      try {
-        const res = await fetch(`${API_BASE}/api/upload-image`, {
-          method: 'POST',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({ name: file.name, imageBase64: base64Str })
-        });
-        if (res.status === 401) {
-          handleAuthError();
-          return;
-        }
-        const parsed = await parseResponse(res);
-        if (parsed.ok && parsed.data?.success && parsed.data?.url) {
-          setImage(parsed.data.url);
-          showNotice('success', 'Image uploaded to Cloudinary! Ab Add/Update button dabayein.');
-        } else {
-          showNotice('error', `Upload failed (HTTP ${parsed.status}): ${parsed.errorMessage}`);
-        }
-      } catch (err) {
-        console.error('Upload error:', err);
-        const target = API_BASE || window.location.origin;
-        showNotice('error', `Upload error: Server (${target}) tak request nahi pahunchi. (${err.message})`);
-      } finally {
-        setUploading(false);
+    setUploading(true);
+    try {
+      const base64Str = await compressImageToDataUrl(file);
+      const approxBytes = Math.floor((base64Str.length - base64Str.indexOf(',') - 1) * 0.75);
+      if (approxBytes > 5 * 1024 * 1024) {
+        showNotice('error', 'Image compression ke baad bhi 5 MB se badi hai. Chhoti image upload karein.');
+        return;
       }
-    };
-    reader.readAsDataURL(file);
+
+      const res = await fetch(`${API_BASE}/api/upload-image`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ name: file.name, imageBase64: base64Str })
+      });
+      if (res.status === 401) {
+        handleAuthError();
+        return;
+      }
+      const parsed = await parseResponse(res);
+      if (parsed.ok && parsed.data?.success && parsed.data?.url) {
+        setImage(parsed.data.url);
+        showNotice('success', 'Image uploaded to database! Ab Add/Update button dabayein.');
+      } else {
+        showNotice('error', `Upload failed (HTTP ${parsed.status}): ${parsed.errorMessage}`);
+      }
+    } catch (err) {
+      console.error('Upload error:', err);
+      const target = API_BASE || window.location.origin;
+      showNotice('error', `Upload error: Server (${target}) tak request nahi pahunchi. (${err.message})`);
+    } finally {
+      setUploading(false);
+    }
   };
 
   const handleEditClick = (catId, index, item) => {
@@ -707,7 +763,7 @@ const AdminPanel = ({ onDataSaved, onExit }) => {
                     />
                     <label className={`btn-upload ${uploading ? 'is-uploading' : ''}`}>
                       {uploading ? 'Uploading...' : 'Upload'}
-                      <input type="file" accept="image/*" onChange={handleFileUpload} disabled={uploading} style={{ display: 'none' }} />
+                      <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={handleFileUpload} disabled={uploading} style={{ display: 'none' }} />
                     </label>
                   </div>
                   {image && (

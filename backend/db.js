@@ -64,11 +64,21 @@ const initDb = async () => {
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
   `;
+  const createImagesTableQuery = `
+    CREATE TABLE IF NOT EXISTS uploaded_images (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(255) DEFAULT 'image',
+      mime_type VARCHAR(100) NOT NULL,
+      data BYTEA NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+  `;
   try {
     await pool.query(createTableQuery);
     await pool.query('ALTER TABLE portfolio_items ADD COLUMN IF NOT EXISTS sort_order INT DEFAULT 0;');
     await pool.query(createSettingsTableQuery);
-    console.log('✅ PostgreSQL: portfolio_items and site_settings tables verified/created.');
+    await pool.query(createImagesTableQuery);
+    console.log('✅ PostgreSQL: portfolio_items, site_settings, and uploaded_images tables verified/created.');
 
     const countRes = await pool.query('SELECT COUNT(*) FROM portfolio_items');
     if (parseInt(countRes.rows[0].count, 10) === 0) {
